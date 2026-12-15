@@ -40,7 +40,7 @@ __global__ void fn() {
     int blocks = (N + threads - 1) / threads;
 ```
 
-- But later during the same function
+- But later during the same function they behave differently.
 - Challenging to think about how to reduce the final array (when we have one element per block)
 - Remember that there is no explicit warp sync at the end of a function call.
 - Minimum float value is not FLT_MIN ( that is the minimum float positive value). _- FLT_MAX _will be the maximum negative value.
