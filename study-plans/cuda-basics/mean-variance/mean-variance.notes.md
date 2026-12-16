@@ -1,4 +1,9 @@
-- Need to clearly understand when to add synchronization and when to not add
+- Need to clearly understand when to add synchronization and when to not add. ex- you don't need syncthreads() after the first shfl_down_sync since every warp can proceed as quickly as they want to, but what you what to ensure is every warp completes the next storage
+```
+if(lane_id == 0) {
+        temp_sum2[warp_id] = temp_sum1;
+    }
+```    
 - In `variance_kernel`:
 
 **cpp**
