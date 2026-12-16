@@ -10,7 +10,6 @@ __device__ void reduction(float temp_sum1, float *op) {
     for(int offset=16; offset >=1; offset = offset/2) {
         temp_sum1 += __shfl_down_sync(0xffffffff,temp_sum1, offset);
     }
-    __syncthreads();
     //declare a blk scoped variable that has #warp number of values contiguously
     __shared__ float temp_sum2[8];
     if(lane_id == 0) {
