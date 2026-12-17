@@ -1,0 +1,2 @@
+- Thinking of blocks and grids in multiple dimensions in a bit challening.
+-
