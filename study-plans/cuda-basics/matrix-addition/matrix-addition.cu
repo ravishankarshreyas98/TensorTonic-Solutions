@@ -2,10 +2,10 @@
 
 __global__ void matrix_add_kernel(const float* A, const float* B, float* C, int M, int N) {
     // Write the float32 result into C; this kernel returns no value.
-    int row = blockIdx.x*blockDim.x + threadIdx.x;
-    int col = blockIdx.y*blockDim.y + threadIdx.y;
-    if(row < N && col < M) {
-        C[row*M + col] = A[row*M+col] + B[row*M+col];
+    int col = blockIdx.x*blockDim.x + threadIdx.x;
+    int row = blockIdx.y*blockDim.y + threadIdx.y;
+    if(row < M && col < N) {
+        C[row*N + col] = A[row*N+col] + B[row*N+col];
     }
 }
 
