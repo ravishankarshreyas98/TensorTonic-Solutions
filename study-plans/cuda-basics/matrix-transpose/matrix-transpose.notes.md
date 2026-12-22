@@ -1,4 +1,10 @@
 - [https://developer.nvidia.com/blog/efficient-matrix-transpose-cuda-cc/ ](https://developer.nvidia.com/blog/efficient-matrix-transpose-cuda-cc/)
+- TLDR concepts learnt
+
+- Layout of threads when declaring multi dimensional blocks and grids
+- Global memory coalescing
+- How to use shared memory to do a task in a set of blocks
+- How to avoid shared memory conflicts
 - Remember that cuda blocks and grid are declared in column major order . This means that first dimension is fastest varying dimension (x) and 2nd dimension is slower (y), 3rd dimension is slowest (z)
 - This means that `dim3 blocks(A,B) means A blocks along X and B blocks along Y`
 - `dim3 threads(a1,b1) `means it is a 2d threadblock with a1 threads along x (columns) and b1 threads along y (rows)

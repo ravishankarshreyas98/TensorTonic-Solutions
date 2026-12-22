@@ -4,7 +4,7 @@ __global__ void matrix_transpose_kernel(const float* A, float* B, int M, int N) 
     // Write code here
     int col = blockIdx.x*blockDim.x + threadIdx.x;
     int row = blockIdx.y*blockDim.y + threadIdx.y; 
-    __shared__ float tile[TILE_DIM][TILE_DIM];
+    __shared__ float tile[TILE_DIM][TILE_DIM+1]; //to prevent shared memory conflicts
     
     if(col < N && row < M) {
         //Remember the tile is in shared memory so you don't need global indexing 
