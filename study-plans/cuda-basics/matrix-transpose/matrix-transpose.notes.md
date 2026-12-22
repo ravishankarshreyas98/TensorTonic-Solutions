@@ -9,6 +9,7 @@
 - This means that `dim3 blocks(A,B) means A blocks along X and B blocks along Y`
 - `dim3 threads(a1,b1) `means it is a 2d threadblock with a1 threads along x (columns) and b1 threads along y (rows)
 - So if the 2D array is M rows X N cols, then the transpose will be N rows X M cols.  Assume we store the matrix in global memory in row major order.
+- Why having a 8*32 thread block makes sense .. 
 - Naive solution
 
 ```
@@ -103,12 +104,12 @@ __global__ void transposeCoalesced(float *odata, const float *idata)
 
 
 - But the problem with this approach is that the shared memory in T4 is arranged in 32 banks of 4 byte each.
-- So if our tile dimension is 32*32 we are trying to read from the same shared memory bank across all the 32 threads in our warp.
+- So if our tile dimension is 32*32 we are trying to read from the same shared memory bank across all the 32 threads in our warp (when accessing column elements)
 
 - So we need to change the amount of memory we declare  in our shared array to  `__shared__ float tile[TILE_DIM][TILE_DIM+1]`
 - So what this will do is provide offsets for consecutive column elements to be stored in different banks. How?
 
-- For simplicity consider a 4*4 array stored in a 4*5 space..
+- For simplicity consider a 4 x 4 array stored in a 4 x 5 space..
 
 ```
 0,1,2,3,0
@@ -117,4 +118,5 @@ __global__ void transposeCoalesced(float *odata, const float *idata)
  3,
 ```
 
-- As you can see above if we just want to access the 0th column, we access 4 different banks..
+- As you can see above if we just want to access the 0th column, we access 4 different banks..similarly extend the idea to if we have our tile dimension such that we are doing 1 16x16 tile in shared mem or 32 x 32 tile, then we will have bank conflicts in both these cases. In the former, we have 16 way bank conflict (every alternate thread goes to the same bank), in 32x32 case we have a 32 way conflict since every element in column goes to the same bank..
+- The current solution obviously has some optimization with respect to our tile sizes that we have used for shared memory ..(we are underutilizing the shaeredmemor look at the nvidia blog for details
