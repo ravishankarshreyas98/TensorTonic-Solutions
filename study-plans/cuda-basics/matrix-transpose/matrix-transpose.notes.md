@@ -64,19 +64,6 @@ __global__ void transposeNaive(float *odata, const float *idata)
 
 
 ---
-
----
-
----
-
----
-
----
-
----
-
-
-
 - But here in both the above solutions ,we have coalesced reads for A matrix and uncoalesced writes for B matrix (stores strided by M)
 - So what we do is used shared memory to break the problem into two steps 
 
