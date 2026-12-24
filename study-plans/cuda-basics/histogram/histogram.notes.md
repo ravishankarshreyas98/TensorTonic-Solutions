@@ -112,4 +112,71 @@ __syncthreads() //expects all threads in the block to reach
 
 ---
 
-- Notes
+- Notes --&gt; naive solution
+
+```
+#include &lt;cuda_runtime.h&gt;
+
+__global__ void kernel(const int* values, int* output, int N, int bins) {
+    // Count the occurrences of each bin index.
+    int global_idx = blockIdx.x*blockDim.x + threadIdx.x;
+    
+    if (global_idx &lt; N) {
+        int op_idx = values[global_idx];
+        atomicAdd(&amp;output[op_idx],1);
+    }
+}
+
+extern "C" void solve(const int* values, int* output, int N, int bins) {
+    cudaMemset(output, 0, bins * sizeof(int));
+    kernel&lt;&lt;&lt;(N + 255) / 256, 256&gt;&gt;&gt;(values, output, N, bins);
+    cudaDeviceSynchronize();
+}
+```
+
+- This results in a lot of atomic adds , instead  we can use local shared memory . Also if we don't know how much shared memory will be used we can do something like this -- dynamically assigned shared memory
+- Now instead of all threads doing atomic add which will add a lot of global memory traffic, we can first put in bins in shared memory. So overall the number of global atomics are reduced, since we first accumulate locally and then store thsoe counts globally.
+
+- So basically by doing this problem hierarchically we reduce the number of atomics from N to #blocks x # bins
+
+```
+__global__ void kernel() {
+   extern __shared__ unsigned int local_hist[];
+}
+&lt;&lt;&lt;blocks,threads,shared_mem_bytes&gt;&gt;&gt; kernel(); //shared_mem_bytes is per block
+```
+
+- Local atomic and global atomic use the same cuda api. The compiler can detect based on the pointer whether it is shared mem or global atomic.
+
+```
+#include &lt;cuda_runtime.h&gt;
+
+__global__ void kernel(const int* values, int* output, int N, int bins) {
+    // Count the occurrences of each bin index.
+    int global_idx = blockIdx.x*blockDim.x + threadIdx.x;
+    extern __shared__ int local_hist[]; 
+    
+    if (global_idx &lt; N) {
+        int op_idx = values[global_idx]; //we know this will be between 0,bins-1
+        //local atomic uses same API as global atomic
+        atomicAdd(&amp;local_hist[op_idx],1);
+    }
+    __syncthreads();
+    
+    if(threadIdx.x &lt; bins) {
+        //further reducing the number of global atomics
+        if(local_hist[threadIdx.x] &gt; 0) {
+            atomicAdd(&amp;output[threadIdx.x],local_hist[threadIdx.x]);
+        }
+    }
+}
+
+extern "C" void solve(const int* values, int* output, int N, int bins) {
+    cudaMemset(output, 0, bins * sizeof(int));
+    //we are requesting about #binsx4 bytes of shared memory per block
+    kernel&lt;&lt;&lt;(N + 255) / 256, 256, bins*4 &gt;&gt;&gt;(values, output, N, bins);
+    cudaDeviceSynchronize();
+}
+```
+
+- Also in general grid stride loop is better than launching # of blocks sufficient to cover the whole array..
