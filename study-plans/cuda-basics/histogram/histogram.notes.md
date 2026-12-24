@@ -179,4 +179,71 @@ extern "C" void solve(const int* values, int* output, int N, int bins) {
 }
 ```
 
-- Also in general grid stride loop is better than launching # of blocks sufficient to cover the whole array..
+- Further optimization -->
+
+
+
+
+
+Using grid stride loop is better since here we also scale the number of blocks with number of inputs... so for large N, we will still be doing a significant number of global atomics. 
+
+
+
+
+
+How many thread blocks to launch? Look at 
+
+
+
+
+
+#SMs (40), so atleast 40 blocks
+
+
+
+Number of max threads per SM --> 1024. Since each thread block has 256 threads, we can run upto 4 blocks at a time .. 
+
+
+
+It depends on how many we want to run simultaneously , we launch 2 waves i.e 8 blocks per SM for simplicity.
+
+
+
+This will also change based on # of bins , because the amt of shared mem required per block goes up .. so the number of blocks that can be run concurrently changes based on this .. since shared mem is per block and needs to be allocated fully for a block to run. 
+
+
+
+We can also reduce the amount of shared memory atomics we do by doing warp level accumulation first.
+
+
+
+Things learnt 
+
+
+
+
+
+__ffs() counts the first index that is set starting from 1 for the first one set i.e  ffs(0x1) returns 1 
+
+
+
+__popc() counts the number of set bits
+
+
+
+__match_any_sync( tmask, val) --> gives you a threadmask of threads that match val 
+
+
+
+Always think of repruposing threads , do not think of threads' role as fixed.. you can use it for multiple things based on where in the problem you are dealing with..
+
+
+
+
+
+Example - initally the threads were used to map to the input array (straightforward), but  later they get repurposed to be used while transferring the local histogram to the global histogram.
+
+
+
+Just think of how many threads are needed now? Think of all possible cases.. what if the number of bins are greater than number of threads in a block.  Each thread then has to handle multiple bins when storing to the global (final histogram)
+
