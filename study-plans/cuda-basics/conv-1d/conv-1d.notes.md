@@ -1,0 +1,1 @@
+- Easier for a single thread to handle the entire filter instance.. since we can avoid inter-thread communication
