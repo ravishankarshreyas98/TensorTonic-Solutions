@@ -13,7 +13,7 @@ __device__ void warp_reduce_max(float *val) {
         *val = fmaxf(*val,__shfl_down_sync(0xffffffff,*val,off));
     }
 }
-
+//since float atomicMax is not supported 
 __device__ __forceinline__ float atomicMaxFloatFast(float* address, float val) {
     int ret = !signbit(val)
         ? atomicMax((int*)address, __float_as_int(val))
@@ -44,15 +44,21 @@ __global__ void max_kernel(const float* input, float *max, int N) {
         atomicMaxFloatFast(max,max_inp1);
     }
 }
-__global__ void denom_kernel(const float* input, float *max, float *denom, int N) {
+__global__ void denom_kernel(const float* input, float *max, float *denom, float *output, int N) {
     // Write the float32 results into output; this kernel returns no value.
     int global_idx = blockDim.x*blockIdx.x + threadIdx.x;
     int warp_id = threadIdx.x/32;
     int lane_id = threadIdx.x%32;
      //calculate denominator
     float inp = global_idx < N ? __expf(input[global_idx]-*max): 0.0;  
+    
+    //Neat trick --> store numerator of output now itself 
+    if(global_idx < N) {
+        output[global_idx] = inp;
+    }
+    
     warp_reduce_sum(&inp);
-
+    
     extern __shared__ float block_sum[];
     if(lane_id == 0) {
         block_sum[warp_id] = inp;
@@ -71,7 +77,7 @@ __global__ void denom_kernel(const float* input, float *max, float *denom, int N
 __global__ void softmax_kernel(const float* input, float *max,float* denom, float *output, int N) {
     int global_idx = blockDim.x*blockIdx.x + threadIdx.x;
     if(global_idx < N)
-        output[global_idx] = __expf(input[global_idx]- *max)/(*denom);
+        output[global_idx] = output[global_idx]/(*denom);
 }
 extern "C" void solve(const float* input, float* output, int N) {
     int threads = 256;
@@ -87,7 +93,7 @@ extern "C" void solve(const float* input, float* output, int N) {
     cudaMemset(denom,0.0, sizeof(float));
 
     max_kernel<<<blocks, threads>>>(input,max,N);
-    denom_kernel<<<blocks, threads,8*8>>>(input,max, denom, N);
+    denom_kernel<<<blocks, threads,8*8>>>(input,max, denom,output, N);
     softmax_kernel<<<blocks, threads>>>(input, max,denom, output, N);
     cudaDeviceSynchronize();
 }

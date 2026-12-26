@@ -10,7 +10,7 @@ $$\exp(-c)$$
 - This doesn't change the answer since it will cancel out, but will provide stability
 - Then calculating the softmax denominator
 - Then calculating softmax
-- We need to use a special function for atomic adds for max calculation as **atomicMax** is not supported for float datatypes. so we need to use this kind of function which reinterprets the float bits as integer
+- We need to use a special function for atomic adds for max calculation as **atomicMax** **is not supported for float datatypes**. This is true even for the newer architectures (hopper/blackwell) as well. So we need to use this kind of function which reinterprets the float bits as integer
 
 ```
 __device__ __forceinline__ float atomicMaxFloatFast(float* address, float val) {
