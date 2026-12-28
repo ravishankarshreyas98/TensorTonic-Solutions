@@ -92,3 +92,9 @@ extern "C" void solve(const float* input, float* output, int N) {
 
 - Look at code for more details
 - Surprisingly the online softmax is slightly slower than the offline version (19.35us for online vs 17.14us for offline). Trying grid stride loop to see if we can make this faster.
+- By using a grid stride loop instead of one element per thread reduced our overall online softmax time to 17.01us.. Breakdown
+
+                                                         [max_denom_kernel, block_level_reduction, softmax_kernel] 
+  Without grid stride loop (one element per thread)      [25.98us, 4.10us, 8.35us]
+  with grid stride loop                                  [13.63us, 2.78us, 8.7us]
+  
