@@ -8,7 +8,14 @@ __device__ float atomicMaxFloat(float *addr, float val) {
     return __int_as_float(old);
 }
 
+__device__ __forceinline__ void special_operator(float *running_max, float *max1, float *running_den, float *den1) {
 
+    float new_max, old_max;
+    old_max = *running_max;;
+    new_max = fmaxf(old_max, *max1);
+    *running_den = (*running_den)*__expf(old_max-new_max) + (*den1)*__expf(*max1 - new_max);
+    *running_max = new_max;
+}
 /*
 max_denom kernel is used to calculate one max and one denominator output for every block
 */
@@ -29,6 +36,17 @@ __global__ void max_denom_kernel(const float* input,float *max, float *denom, in
     }
     //we want all threads to complete initialization 
     __syncthreads();
+
+    //grid stride loop (stride over all threads) to reduce number of elements into number of blocks
+    //The combo operator can be simplified since we have only raw elements from the elements beyond 
+    //the grid.
+    float offseted_den = 1.0;
+    float offseted_input;
+    for(int el_off= gridDim.x*blockDim.x; el_off +global_idx < N ; el_off+=gridDim.x*blockDim.x) {
+        offseted_input = input[global_idx + el_off];
+        special_operator(&running_max[threadIdx.x], &offseted_input, &running_den[threadIdx.x],&offseted_den);
+    }
+    __syncthreads();
     //Tree reduction that is happenning inside each block. 
     //Each level of reduction reduces the number of threads invovled.
     //We want to make sure that every warp completes the current level of reduction. Imagine a single block of 256 threads. 
@@ -37,15 +55,12 @@ __global__ void max_denom_kernel(const float* input,float *max, float *denom, in
     //tries to do 2nd level of reduction (example reading say running_den[32] whose value will come from warp1)
 
     //So to conclude keep reducing number of thread involved in the reduction but sync at the end of every level.
-    float new_max = -FLT_MAX;
     int limit = blockDim.x/2;
     for(int off= blockDim.x/2; off >= 1 ; off = off/2) {
         //slowly lesser number of threads are needed to do the operations as we go over multiple levels of tree reduction 
         if(threadIdx.x < limit) {
-            new_max = fmaxf(running_max[threadIdx.x],running_max[threadIdx.x + off]);
-            running_den[threadIdx.x] = running_den[threadIdx.x]*__expf(running_max[threadIdx.x]- new_max)
-                                       +running_den[threadIdx.x+off]*__expf(running_max[threadIdx.x+off]-new_max);
-            running_max[threadIdx.x]= new_max;
+           special_operator(&running_max[threadIdx.x],&running_max[threadIdx.x+off],
+                            &running_den[threadIdx.x],&running_den[threadIdx.x+off]);
         }
         limit = limit/2;
         //required so that all warps finish reduction at a particular level before moving onto the next level
@@ -60,7 +75,10 @@ __global__ void max_denom_kernel(const float* input,float *max, float *denom, in
     }
     
 }
-
+/*
+This kernel is using a single block to reduce blocks_max , blocks_den which is of length #blocks
+to one single global_max
+*/
 __global__ void block_level_reduction(float *blocks_max, float *blocks_den, float *global_max, float *global_den, int blocks) {
     //launched with only 1 block of threads..
 
@@ -80,13 +98,10 @@ __global__ void block_level_reduction(float *blocks_max, float *blocks_den, floa
     __syncthreads();
     //This is serialized reduction 
     //We are trying to store everything in the first 256 positions so we update its max and den accordingly.
-    float old_max;
     for(int off = blockDim.x; threadIdx.x + off < blocks; off+= blockDim.x) {
-        old_max = running_max[threadIdx.x];
-        running_max[threadIdx.x] = fmaxf(blocks_max[threadIdx.x + off],running_max[threadIdx.x]);
-        running_den[threadIdx.x] = running_den[threadIdx.x]*__expf(old_max - running_max[threadIdx.x]) +
-                                   blocks_den[threadIdx.x+ off ]*__expf(blocks_max[threadIdx.x + off] - running_max[threadIdx.x]);
-        
+        special_operator(&running_max[threadIdx.x] ,
+                         &blocks_max[threadIdx.x + off],&running_den[threadIdx.x],
+                         &blocks_den[threadIdx.x+ off ]);
     }
     __syncthreads();
     //again doing tree reduction , but this time there is only 1 block
@@ -95,10 +110,9 @@ __global__ void block_level_reduction(float *blocks_max, float *blocks_den, floa
     for(int off= blockDim.x/2; off >= 1 ; off = off/2) {
         //slowly lesser number of threads are needed to do the operations as we go over multiple levels of tree reduction 
         if(threadIdx.x < limit) {
-            new_max = fmaxf(running_max[threadIdx.x],running_max[threadIdx.x + off]);
-            running_den[threadIdx.x] = running_den[threadIdx.x]*__expf(running_max[threadIdx.x]- new_max)
-                                       +running_den[threadIdx.x+off]*__expf(running_max[threadIdx.x+off]-new_max);
-            running_max[threadIdx.x]= new_max;
+            special_operator(&running_max[threadIdx.x],
+                             &running_max[threadIdx.x +off],&running_den[threadIdx.x],&running_den[threadIdx.x + off]);
+
         }
         limit = limit/2;
         //required so that all warps finish reduction at a particular level before moving onto the next level
@@ -126,14 +140,22 @@ extern "C" void solve(const float* input, float* output, int N) {
     float *max=nullptr,*den=nullptr;
     cudaMalloc(&max,blocks*sizeof(float));
     cudaMalloc(&den,blocks*sizeof(float));
-    
-    max_denom_kernel<<<blocks, threads>>>(input,max,den,N);
+
+    //reducted number of blocks 
+    int reduced_blocks = 160;
+    reduced_blocks = min(reduced_blocks,blocks);
+    max_denom_kernel<<<reduced_blocks, threads>>>(input,max,den,N);
     
     float *global_den, *global_max;
     cudaMalloc(&global_den,sizeof(float));
     cudaMalloc(&global_max,sizeof(float));
-    
-    block_level_reduction<<<1,256>>>(max,den,global_max,global_den,blocks);
+
+    int num_new_blocks = min(reduced_blocks,256);
+    block_level_reduction<<<1,256>>>(max,den,global_max,global_den,num_new_blocks);
     softmax_kernel<<<blocks, threads>>>(input,global_max,global_den, output, N);
     cudaDeviceSynchronize();
+    cudaFree(global_den);
+    cudaFree(global_max);
+    cudaFree(max);
+    cudaFree(den);
 }
