@@ -1,1 +1,3 @@
 - Simplest solution here - use atomic adds
+- Optimization 1- Launch limited number of blocks and do reduction in shared memory to reduce the number of atomics to global memory
+-
