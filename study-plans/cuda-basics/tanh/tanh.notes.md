@@ -1,0 +1,4 @@
+- straightforward calculation might not work for really large -ve values of input ..
+- We need to look at limits as x -&gt; inf and. x -&gt; -inf
+- use signbit() to eval sign bit
+- use

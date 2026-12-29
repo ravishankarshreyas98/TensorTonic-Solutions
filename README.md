@@ -34,6 +34,7 @@ Verified machine learning implementations completed on [TensorTonic](https://www
 | [Softmax](https://www.tensortonic.com/problems/softmax?utm_source=github&utm_medium=community&utm_campaign=solutions) | Implement numerically stable CUDA softmax over a vector using global maximum and normalization reductions. |
 | [Sum of Array](https://www.tensortonic.com/problems/sum-of-array?utm_source=github&utm_medium=community&utm_campaign=solutions) | Implement a multi-block CUDA sum reduction that combines partial block sums into one scalar output. |
 | [Swish](https://www.tensortonic.com/problems/swish?utm_source=github&utm_medium=community&utm_campaign=solutions) | Implement fused Swish or SiLU activation in CUDA with one thread per element and device exponential math. |
+| [Tanh](https://www.tensortonic.com/problems/tanh?utm_source=github&utm_medium=community&utm_campaign=solutions) | Implement hyperbolic tangent activation in CUDA with one thread per element, device intrinsic math, and bounds checks. |
 | [Vector Addition](https://www.tensortonic.com/problems/vector-addition?utm_source=github&utm_medium=community&utm_campaign=solutions) | Implement bounds-checked pointwise vector addition in CUDA with one thread per output element. |
 | [Vector Subtraction](https://www.tensortonic.com/problems/vector-subtract?utm_source=github&utm_medium=community&utm_campaign=solutions) | Implement bounds-checked pointwise vector subtraction in CUDA with one thread per output element. |
 
